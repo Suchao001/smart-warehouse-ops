@@ -8,3 +8,11 @@
 - **Decision:** เลือกโดเมน **Smart Warehouse & Order Ops Copilot** เพื่อให้ครอบคลุมทักษะ Full-Stack, SQL/REST API, Webhook/n8n, Hybrid RAG, Eval (RAGAS + Arize Phoenix) และ AI Agent ในโปรเจกต์เดียว
 - **Scope Phase 1:** เริ่มจาก Backend (FastAPI + SQLite 3 ตาราง) + Hybrid RAG บนเอกสาร SOP จำลอง + Evaluation 10 ข้อ ก่อนขยายไป n8n และ Frontend
 - **Wiki Setup:** สร้างโครงสร้าง LLM Wiki (`index.md`, `architecture.md`, `db-schema.md`, `rag-eval.md`, `log.md`) พร้อมกติกาใน `AGENTS.md`
+
+## 2026-12-13 — Standalone Repo, Ticket #01 & API/DB Specs
+- **Repo Split:** แยกโปรเจกต์ออกมาเป็น Repo เดี่ยวที่ `Suchao001/smart-warehouse-ops`
+- **Docs Added:** สร้าง `docs/tickets/ticket-01-core-inventory-api.md`, `wiki/api-spec.md`, และเพิ่ม ERD + `CHECK` constraints ใน `wiki/db-schema.md`
+
+## 2026-12-13 — Ticket #01 Implemented (Core Inventory & Order API)
+- **Implementation:** สร้าง `backend/app/db.py`, `backend/app/schemas.py`, `backend/app/main.py` (`GET /products`, `GET /orders/{order_id}`, `POST /orders` แบบ Atomic stock deduction)
+- **Verification:** เขียน `backend/tests/test_orders.py` รัน `pytest` ผ่าน 6/6 เคส (ครอบคลุม happy path, `low_stock_triggered`, `409 Conflict`, `404 Not Found`, `422 Unprocessable Entity`)
