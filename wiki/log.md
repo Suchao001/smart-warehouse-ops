@@ -20,3 +20,7 @@
 ## 2026-12-13 — Ticket #02 Implemented (Hybrid RAG Pipeline & Eval Benchmark)
 - **Implementation:** สร้าง `backend/app/rag/` (`loader.py`, `retriever.py`, `reranker.py`, `pipeline.py`), เพิ่ม `POST /rag/ask` ใน `main.py`, และสคริปต์ `backend/scripts/run_eval.py`
 - **Verification:** `pytest` ผ่าน 16/16 เคส; รัน `run_eval.py` บน `eval_set.json` 10 ข้อด้วย OpenRouter (`openai/gpt-4o-mini`) ได้ `Hit@3=9/9 (100%)` และ `LLM-Judge Pass=10/10 (100%)` ทั้ง `v1`, `v2`, `v3` (Avg Latency ~1.83–1.95s)
+
+## 2026-12-13 — Ticket #03 Implemented (AI Agent Tool Router & Low-Stock Webhook)
+- **Implementation:** เพิ่ม `backend/app/webhook.py` (Non-blocking `BackgroundTasks`), `backend/app/agent/router.py` (`OpsAgentRouter` เลือกระหว่าง `search_sop_rag`, `get_product_stock`, `get_order_status`), `POST /ask` ใน `main.py`, และ `automation/n8n_low_stock_workflow.json`
+- **Verification:** `pytest` ผ่าน 23/23 เคส; ทดสอบ Live OpenRouter Tool Calling เลือก `get_product_stock` และ `search_sop_rag` ได้ถูกต้อง

@@ -2,13 +2,23 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, FastAPI, HTTPException, status
 
+from app.agent.router import OpsAgentRouter
 from app.db import get_connection, init_db, seed_db
 from app.rag.loader import load_sop_chunks
 from app.rag.pipeline import RagPipeline
 from app.rag.retriever import HybridRetriever
-from app.schemas import OrderCreate, OrderOut, ProductOut, RagAskRequest, RagAskResponse
+from app.schemas import (
+    AgentAskRequest,
+    AgentAskResponse,
+    OrderCreate,
+    OrderOut,
+    ProductOut,
+    RagAskRequest,
+    RagAskResponse,
+)
+from app.webhook import LowStockAlertPayload, send_low_stock_webhook
 
 
 def get_rag_pipeline() -> RagPipeline:
@@ -17,6 +27,13 @@ def get_rag_pipeline() -> RagPipeline:
         retriever = HybridRetriever(chunks=load_sop_chunks())
         app.state.rag_pipeline = RagPipeline(retriever=retriever)
     return app.state.rag_pipeline
+
+
+def get_agent_router() -> OpsAgentRouter:
+    """Build or return a cached OpsAgentRouter instance."""
+    if not hasattr(app.state, "agent_router") or app.state.agent_router is None:
+        app.state.agent_router = OpsAgentRouter(rag_pipeline=get_rag_pipeline())
+    return app.state.agent_router
 
 
 @asynccontextmanager
@@ -101,7 +118,7 @@ def get_order(order_id: int) -> OrderOut:
 
 
 @app.post("/orders", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
-def create_order(payload: OrderCreate) -> OrderOut:
+def create_order(payload: OrderCreate, background_tasks: BackgroundTasks) -> OrderOut:
     """Create an order and atomically deduct stock to prevent overselling."""
     conn = get_connection()
     try:
@@ -142,13 +159,27 @@ def create_order(payload: OrderCreate) -> OrderOut:
         created = conn.execute(
             """
             SELECT o.id, o.customer_name, o.product_id, o.qty, o.status, o.created_at,
-                   p.stock_qty, p.min_threshold
+                   p.sku, p.name AS product_name, p.stock_qty, p.min_threshold,
+                   s.contact_email AS supplier_email, s.lead_time_days
             FROM orders o
             JOIN products p ON p.id = o.product_id
+            JOIN suppliers s ON s.id = p.supplier_id
             WHERE o.id = ?
             """,
             (order_cursor.lastrowid,),
         ).fetchone()
+
+        low_stock_triggered = created["stock_qty"] < created["min_threshold"]
+        if low_stock_triggered:
+            alert = LowStockAlertPayload(
+                sku=created["sku"],
+                product_name=created["product_name"],
+                current_qty=created["stock_qty"],
+                min_threshold=created["min_threshold"],
+                supplier_email=created["supplier_email"],
+                lead_time_days=created["lead_time_days"],
+            )
+            background_tasks.add_task(send_low_stock_webhook, alert)
 
         return OrderOut(
             id=created["id"],
@@ -157,7 +188,7 @@ def create_order(payload: OrderCreate) -> OrderOut:
             qty=created["qty"],
             status=created["status"],
             created_at=str(created["created_at"]),
-            low_stock_triggered=created["stock_qty"] < created["min_threshold"],
+            low_stock_triggered=low_stock_triggered,
         )
     finally:
         conn.close()
@@ -172,5 +203,18 @@ def ask_sop(payload: RagAskRequest) -> RagAskResponse:
         answer=result.answer,
         citations=result.citations,
         mode=result.mode,
+        latency_ms=result.latency_ms,
+    )
+
+
+@app.post("/ask", response_model=AgentAskResponse)
+def ask_copilot(payload: AgentAskRequest) -> AgentAskResponse:
+    """Unified AI Ops Copilot endpoint routing between SOP RAG and live SQLite tools."""
+    agent = get_agent_router()
+    result = agent.ask(question=payload.question)
+    return AgentAskResponse(
+        answer=result.answer,
+        tool_used=result.tool_used,
+        citations=result.citations,
         latency_ms=result.latency_ms,
     )

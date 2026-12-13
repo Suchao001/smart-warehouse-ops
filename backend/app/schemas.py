@@ -50,3 +50,18 @@ class RagAskResponse(BaseModel):
     citations: list[str]
     mode: str
     latency_ms: float
+
+
+class AgentAskRequest(BaseModel):
+    """Payload for the unified AI Ops Copilot endpoint (POST /ask)."""
+
+    question: str = Field(..., min_length=1, max_length=1000)
+
+
+class AgentAskResponse(BaseModel):
+    """Unified Ops Copilot response including which tool was selected."""
+
+    answer: str
+    tool_used: str | None
+    citations: list[str]
+    latency_ms: float
