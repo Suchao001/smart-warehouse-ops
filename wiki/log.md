@@ -16,3 +16,7 @@
 ## 2026-12-13 — Ticket #01 Implemented (Core Inventory & Order API)
 - **Implementation:** สร้าง `backend/app/db.py`, `backend/app/schemas.py`, `backend/app/main.py` (`GET /products`, `GET /orders/{order_id}`, `POST /orders` แบบ Atomic stock deduction)
 - **Verification:** เขียน `backend/tests/test_orders.py` รัน `pytest` ผ่าน 6/6 เคส (ครอบคลุม happy path, `low_stock_triggered`, `409 Conflict`, `404 Not Found`, `422 Unprocessable Entity`)
+
+## 2026-12-13 — Ticket #02 Implemented (Hybrid RAG Pipeline & Eval Benchmark)
+- **Implementation:** สร้าง `backend/app/rag/` (`loader.py`, `retriever.py`, `reranker.py`, `pipeline.py`), เพิ่ม `POST /rag/ask` ใน `main.py`, และสคริปต์ `backend/scripts/run_eval.py`
+- **Verification:** `pytest` ผ่าน 16/16 เคส; รัน `run_eval.py` บน `eval_set.json` 10 ข้อด้วย OpenRouter (`openai/gpt-4o-mini`) ได้ `Hit@3=9/9 (100%)` และ `LLM-Judge Pass=10/10 (100%)` ทั้ง `v1`, `v2`, `v3` (Avg Latency ~1.83–1.95s)

@@ -14,9 +14,11 @@
   - `Answer Relevancy` (ตอบตรงคำถามไหม)
   - `Avg Latency (s)` & `Estimated Token Cost`
 
-## 3. Benchmark Results
-| Version | Context Recall | Faithfulness | Answer Relevancy | Avg Latency (s) | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `v1` (Naive) | *TBD* | *TBD* | *TBD* | *TBD* | Baseline |
-| `v2` (Hybrid) | *TBD* | *TBD* | *TBD* | *TBD* | BM25 + Vector |
-| `v3` (Hybrid + Rerank) | *TBD* | *TBD* | *TBD* | *TBD* | Production candidate |
+## 3. Benchmark Results (Measured on `data/eval/eval_set.json`, `openai/gpt-4o-mini` via OpenRouter)
+| Version | Hit@3 (Positive 9 ข้อ) | LLM-Judge Pass (10 ข้อ) | Avg Latency (s) | Notes |
+| --- | --- | --- | --- | --- |
+| `v1` (Vector / CharNgram) | `9/9 (100%)` | `10/10 (100%)` | `1.95s` | Baseline |
+| `v2` (Hybrid BM25 + Vector RRF) | `9/9 (100%)` | `10/10 (100%)` | `1.86s` | BM25 + Vector |
+| `v3` (Hybrid + Rerank) | `9/9 (100%)` | `10/10 (100%)` | `1.83s` | Production candidate |
+
+> **Engineering Note:** บนชุด SOP จำลอง 9 chunks ทั้ง 3 โหมดทำคะแนนได้ 100% เท่ากัน แต่ในการทดสอบคำถามภาษาพูดของพนักงานใหม่ (*"บ่าย 3"*, *"6 หมื่น"*) พบว่า `top-1` ของ `CharNgramEmbedder` หลุดไป 3/4 ข้อ (รอดเพราะ `top_k=3`) — ในเฟสถัดไปสามารถเสียบ Semantic Embedding แท้ๆ หรือ Query Rewriter ผ่าน `Embedder` protocol ได้ทันที
