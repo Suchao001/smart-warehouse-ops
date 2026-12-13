@@ -34,3 +34,19 @@ class OrderOut(BaseModel):
     status: str
     created_at: str
     low_stock_triggered: bool
+
+
+class RagAskRequest(BaseModel):
+    """Payload for asking a question against warehouse SOP documents."""
+
+    question: str = Field(..., min_length=1, max_length=1000)
+    mode: str = Field(default="v3", pattern="^(v1|v2|v3)$")
+
+
+class RagAskResponse(BaseModel):
+    """Grounded answer with source citations and measured latency."""
+
+    answer: str
+    citations: list[str]
+    mode: str
+    latency_ms: float

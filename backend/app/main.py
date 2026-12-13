@@ -5,7 +5,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, status
 
 from app.db import get_connection, init_db, seed_db
-from app.schemas import OrderCreate, OrderOut, ProductOut
+from app.rag.loader import load_sop_chunks
+from app.rag.pipeline import RagPipeline
+from app.rag.retriever import HybridRetriever
+from app.schemas import OrderCreate, OrderOut, ProductOut, RagAskRequest, RagAskResponse
+
+
+def get_rag_pipeline() -> RagPipeline:
+    """Build or return a cached RagPipeline instance."""
+    if not hasattr(app.state, "rag_pipeline") or app.state.rag_pipeline is None:
+        retriever = HybridRetriever(chunks=load_sop_chunks())
+        app.state.rag_pipeline = RagPipeline(retriever=retriever)
+    return app.state.rag_pipeline
 
 
 @asynccontextmanager
@@ -150,3 +161,16 @@ def create_order(payload: OrderCreate) -> OrderOut:
         )
     finally:
         conn.close()
+
+
+@app.post("/rag/ask", response_model=RagAskResponse)
+def ask_sop(payload: RagAskRequest) -> RagAskResponse:
+    """Answer an SOP question using the configured RAG retrieval mode."""
+    pipeline = get_rag_pipeline()
+    result = pipeline.ask(question=payload.question, mode=payload.mode)
+    return RagAskResponse(
+        answer=result.answer,
+        citations=result.citations,
+        mode=result.mode,
+        latency_ms=result.latency_ms,
+    )
