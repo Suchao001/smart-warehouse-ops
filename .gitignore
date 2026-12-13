@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.local
+
+# Databases & Vector Stores
+*.db
+*.sqlite3
+chroma_db/
+qdrant_storage/
+
+# Node / Frontend
+node_modules/
+.next/
+dist/
+
+# OS
+.DS_Store

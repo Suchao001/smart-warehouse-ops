@@ -1,0 +1,72 @@
+[
+  {
+    "id": "eval_01",
+    "category": "sop_exact_number",
+    "question": "ถ้าตรวจรับสินค้าแล้วพบว่าจำนวนขาดหรือเกินจาก PO เกิน 5% ต้องทำอย่างไร?",
+    "ground_truth": "ให้ระงับการนำเข้าโซนจัดเก็บปกติ และย้ายสินค้าไปที่ Quarantine Zone (โซนกักกัน) ทันที",
+    "expected_source": "warehouse_receiving_sop.md"
+  },
+  {
+    "id": "eval_02",
+    "category": "sop_exact_number",
+    "question": "สินค้าเสียหายตอนรับเข้าต้องถ่ายรูปกี่มุม และแจ้ง Supplier ภายในกี่ชั่วโมง?",
+    "ground_truth": "ต้องถ่ายรูปหลักฐานอย่างน้อย 3 มุม และแจ้ง Supplier ภายใน 24 ชั่วโมง",
+    "expected_source": "warehouse_receiving_sop.md"
+  },
+  {
+    "id": "eval_03",
+    "category": "sop_exact_number",
+    "question": "ต้องบันทึกรับสินค้าเข้า ERP ภายในกี่ชั่วโมงหลังตรวจรับเสร็จ?",
+    "ground_truth": "ภายใน 2 ชั่วโมงหลังตรวจรับเสร็จสิ้น",
+    "expected_source": "warehouse_receiving_sop.md"
+  },
+  {
+    "id": "eval_04",
+    "category": "sop_exact_number",
+    "question": "ออเดอร์ที่ยืนยันก่อนกี่โมงถึงจะจัดส่งภายในวันเดียวกัน?",
+    "ground_truth": "ก่อนเวลา 14:00 น. จะถูกจัดส่งภายในวันเดียวกัน",
+    "expected_source": "order_fulfillment_and_returns.md"
+  },
+  {
+    "id": "eval_05",
+    "category": "sop_keyword",
+    "question": "ออเดอร์รหัส EXP- ต้องแพ็กเสร็จภายในเวลากี่นาที?",
+    "ground_truth": "ออเดอร์ Express / Priority (รหัส EXP-) ต้องแพ็กเสร็จภายใน 90 นาทีหลังระบบยืนยันออเดอร์",
+    "expected_source": "order_fulfillment_and_returns.md"
+  },
+  {
+    "id": "eval_06",
+    "category": "sop_keyword",
+    "question": "สินค้า Clearance รหัส CLR- สามารถขอคืนเงินหรือเปลี่ยนสินค้าได้ไหม?",
+    "ground_truth": "ไม่ได้ สินค้าหมวด Clearance (รหัส CLR-) ไม่สามารถเปลี่ยนหรือคืนได้ ยกเว้นกรณีส่งผิดรุ่น",
+    "expected_source": "order_fulfillment_and_returns.md"
+  },
+  {
+    "id": "eval_07",
+    "category": "sop_policy",
+    "question": "สินค้ากลุ่ม Class A (Fast-Moving) ต้องตั้ง min_threshold เผื่อไว้กี่วัน?",
+    "ground_truth": "ต้องตั้ง min_threshold เผื่อไว้สำหรับ 14 วันของยอดขายเฉลี่ย",
+    "expected_source": "low_stock_reorder_policy.md"
+  },
+  {
+    "id": "eval_08",
+    "category": "sop_policy",
+    "question": "ถ้าใบสั่งซื้อมีมูลค่า 80,000 บาท ใครเป็นคนอนุมัติ?",
+    "ground_truth": "ต้องส่งต่อให้ผู้จัดการฝ่ายจัดซื้อ (Procurement Manager) อนุมัติ เพราะมูลค่าเกิน 50,000 บาท",
+    "expected_source": "low_stock_reorder_policy.md"
+  },
+  {
+    "id": "eval_09",
+    "category": "sop_multi_condition",
+    "question": "ถ้า Supplier ใช้เวลาส่งของ 12 วัน จะมีเงื่อนไขพิเศษอะไรในการสั่งซื้อรอบถัดไป?",
+    "ground_truth": "ต้องเพิ่ม Safety Stock อีก 20% ในรอบสั่งซื้อถัดไป เนื่องจาก lead_time_days เกิน 10 วัน",
+    "expected_source": "low_stock_reorder_policy.md"
+  },
+  {
+    "id": "eval_10",
+    "category": "negative_out_of_scope",
+    "question": "นโยบายการเบิกค่าเดินทางของพนักงานคลังสินค้าเป็นอย่างไร?",
+    "ground_truth": "ไม่พบข้อมูลนโยบายการเบิกค่าเดินทางในเอกสาร SOP คลังสินค้าที่มีอยู่",
+    "expected_source": null
+  }
+]
