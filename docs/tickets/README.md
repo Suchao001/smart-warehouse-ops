@@ -6,3 +6,4 @@
 | --- | --- | --- | --- | --- |
 | `#01` | Core Inventory & Order API (SQLite + Atomic Stock Deduction) | Part 1 (MVP) | `DONE` | [ticket-01-core-inventory-api.md](./ticket-01-core-inventory-api.md) |
 | `#02` | Hybrid RAG Pipeline, Tracing & Evaluation Benchmark | Part 2 (RAG & Eval) | `DONE` | [ticket-02-hybrid-rag-and-eval.md](./ticket-02-hybrid-rag-and-eval.md) |
+| `#03` | AI Agent Tool Router & Low-Stock Webhook Automation | Part 3A (Agent & n8n) | `DONE` | [ticket-03-agent-and-webhook.md](./ticket-03-agent-and-webhook.md) |
