@@ -4,11 +4,20 @@ from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, status
 
+from app.agent.router import OpsAgentRouter
 from app.db import get_connection, init_db, seed_db
 from app.rag.loader import load_sop_chunks
 from app.rag.pipeline import RagPipeline
 from app.rag.retriever import HybridRetriever
-from app.schemas import OrderCreate, OrderOut, ProductOut, RagAskRequest, RagAskResponse
+from app.schemas import (
+    AgentAskRequest,
+    AgentAskResponse,
+    OrderCreate,
+    OrderOut,
+    ProductOut,
+    RagAskRequest,
+    RagAskResponse,
+)
 from app.webhook import LowStockAlertPayload, send_low_stock_webhook
 
 
@@ -18,6 +27,13 @@ def get_rag_pipeline() -> RagPipeline:
         retriever = HybridRetriever(chunks=load_sop_chunks())
         app.state.rag_pipeline = RagPipeline(retriever=retriever)
     return app.state.rag_pipeline
+
+
+def get_agent_router() -> OpsAgentRouter:
+    """Build or return a cached OpsAgentRouter instance."""
+    if not hasattr(app.state, "agent_router") or app.state.agent_router is None:
+        app.state.agent_router = OpsAgentRouter(rag_pipeline=get_rag_pipeline())
+    return app.state.agent_router
 
 
 @asynccontextmanager
@@ -187,5 +203,18 @@ def ask_sop(payload: RagAskRequest) -> RagAskResponse:
         answer=result.answer,
         citations=result.citations,
         mode=result.mode,
+        latency_ms=result.latency_ms,
+    )
+
+
+@app.post("/ask", response_model=AgentAskResponse)
+def ask_copilot(payload: AgentAskRequest) -> AgentAskResponse:
+    """Unified AI Ops Copilot endpoint routing between SOP RAG and live SQLite tools."""
+    agent = get_agent_router()
+    result = agent.ask(question=payload.question)
+    return AgentAskResponse(
+        answer=result.answer,
+        tool_used=result.tool_used,
+        citations=result.citations,
         latency_ms=result.latency_ms,
     )
