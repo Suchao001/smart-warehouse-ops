@@ -145,9 +145,14 @@ class HybridRetriever:
         ]
 
     def retrieve(self, query: str, mode: str = "v2", top_k: int = 3) -> list[RetrievalResult]:
-        """Dispatch retrieval by version: v1 (vector-only) or v2 (hybrid RRF)."""
+        """Dispatch retrieval by version: v1 (vector), v2 (hybrid), or v3 (hybrid + rerank)."""
         if mode == "v1":
             return self.search_vector(query, top_k=top_k)
         if mode == "v2":
             return self.search_hybrid(query, top_k=top_k)
+        if mode == "v3":
+            from app.rag.reranker import LexicalOverlapReranker
+
+            candidates = self.search_hybrid(query, top_k=max(top_k * 2, 6))
+            return LexicalOverlapReranker().rerank(query, candidates, top_k=top_k)
         raise ValueError(f"Unsupported retrieval mode: {mode}")
