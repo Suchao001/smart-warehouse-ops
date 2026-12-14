@@ -59,6 +59,12 @@ export default function HomePage() {
 
   useEffect(() => {
     void loadData();
+    const params = new URLSearchParams(window.location.search);
+    const sopParam = params.get("sop");
+    if (sopParam) {
+      setSopFilename(sopParam);
+      setSopDrawerOpen(true);
+    }
   }, [loadData]);
 
   async function handleRestock(productId: number, qty: number) {

@@ -11,11 +11,12 @@ def test_format_copilot_reply_includes_tool_and_citations() -> None:
             "answer": "สินค้า CLR- ไม่สามารถคืนได้",
             "tool_used": "search_sop_rag",
             "citations": ["order_fulfillment_and_returns.md"],
-        }
+        },
+        frontend_url="http://localhost:3000",
     )
     assert "สินค้า CLR- ไม่สามารถคืนได้" in text
     assert "Tool: search_sop_rag" in text
-    assert "Sources: order_fulfillment_and_returns.md" in text
+    assert "http://localhost:3000/?sop=order_fulfillment_and_returns.md" in text
 
 
 def test_process_update_handles_start_command(monkeypatch: pytest.MonkeyPatch) -> None:

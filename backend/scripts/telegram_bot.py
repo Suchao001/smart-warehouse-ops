@@ -27,18 +27,28 @@ WELCOME_MESSAGE = (
 )
 
 
-def format_copilot_reply(data: dict[str, Any]) -> str:
-    """Format POST /ask JSON response into a clean Telegram message."""
+def format_copilot_reply(
+    data: dict[str, Any],
+    frontend_url: str | None = None,
+) -> str:
+    """Format POST /ask JSON response into a clean Telegram message with real SOP URLs."""
+    base_url = (
+        frontend_url
+        if frontend_url is not None
+        else os.getenv("FRONTEND_URL", "http://localhost:3000")
+    ).rstrip("/")
+
     lines = [data.get("answer", "ไม่สามารถประมวลผลคำตอบได้")]
     meta_parts: list[str] = []
     if data.get("tool_used"):
         meta_parts.append(f"Tool: {data['tool_used']}")
     citations = data.get("citations") or []
     if citations:
-        meta_parts.append(f"Sources: {', '.join(citations)}")
+        links = [f"{base_url}/?sop={filename}" for filename in citations]
+        meta_parts.append(f"Sources:\n" + "\n".join(f"- {url}" for url in links))
     if meta_parts:
         lines.append("")
-        lines.append(" | ".join(meta_parts))
+        lines.append("\n".join(meta_parts))
     return "\n".join(lines)
 
 
