@@ -24,3 +24,7 @@
 ## 2026-12-13 — Ticket #03 Implemented (AI Agent Tool Router & Low-Stock Webhook)
 - **Implementation:** เพิ่ม `backend/app/webhook.py` (Non-blocking `BackgroundTasks`), `backend/app/agent/router.py` (`OpsAgentRouter` เลือกระหว่าง `search_sop_rag`, `get_product_stock`, `get_order_status`), `POST /ask` ใน `main.py`, และ `automation/n8n_low_stock_workflow.json`
 - **Verification:** `pytest` ผ่าน 23/23 เคส; ทดสอบ Live OpenRouter Tool Calling เลือก `get_product_stock` และ `search_sop_rag` ได้ถูกต้อง
+
+## 2026-12-13 — Ticket #04 Implemented (Next.js + TypeScript Ops Workbench)
+- **Implementation:** เพิ่ม `CORSMiddleware` ใน `backend/app/main.py` และสร้าง Next.js App Router + TypeScript + Tailwind UI ใน `frontend/` (`InventoryTable`, `OrderForm`, `CopilotPanel`, `src/lib/api.ts`)
+- **Verification:** `pnpm build` ผ่าน 100% (Next.js 16.5.1 + TypeScript) และ `pytest` ผ่าน 23/23 เคส

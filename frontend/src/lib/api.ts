@@ -1,0 +1,72 @@
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+export interface ProductOut {
+  id: number;
+  sku: string;
+  name: string;
+  stock_qty: number;
+  min_threshold: number;
+  unit_price: number;
+  supplier_id: number;
+  is_low_stock: boolean;
+}
+
+export interface OrderCreate {
+  customer_name: string;
+  product_id: number;
+  qty: number;
+}
+
+export interface OrderOut {
+  id: number;
+  customer_name: string;
+  product_id: number;
+  qty: number;
+  status: string;
+  created_at: string;
+  low_stock_triggered: boolean;
+}
+
+export interface AgentAskResponse {
+  answer: string;
+  tool_used: string | null;
+  citations: string[];
+  latency_ms: number;
+}
+
+async function parseErrorDetail(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { detail?: string };
+    if (body?.detail) return body.detail;
+  } catch {
+    // Ignore non-JSON bodies
+  }
+  return `Request failed with status ${res.status}`;
+}
+
+export async function fetchProducts(): Promise<ProductOut[]> {
+  const res = await fetch(`${API_BASE_URL}/products`, { cache: "no-store" });
+  if (!res.ok) throw new Error(await parseErrorDetail(res));
+  return (await res.json()) as ProductOut[];
+}
+
+export async function createOrder(payload: OrderCreate): Promise<OrderOut> {
+  const res = await fetch(`${API_BASE_URL}/orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res));
+  return (await res.json()) as OrderOut;
+}
+
+export async function askCopilot(question: string): Promise<AgentAskResponse> {
+  const res = await fetch(`${API_BASE_URL}/ask`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res));
+  return (await res.json()) as AgentAskResponse;
+}
