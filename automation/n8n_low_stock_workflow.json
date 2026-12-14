@@ -16,7 +16,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst baseReorder = Math.max((body.min_threshold || 10) * 2 - (body.current_qty || 0), 10);\nconst hasLongLeadTime = (body.lead_time_days || 0) > 10;\nconst safetyMultiplier = hasLongLeadTime ? 1.2 : 1.0;\nconst recommendedQty = Math.ceil(baseReorder * safetyMultiplier);\nconst safetyLabel = hasLongLeadTime ? '+20% (lead_time > 10 days)' : 'standard';\n\nconst message = [\n  '⚠️ LOW STOCK ALERT (Draft PO)',\n  `SKU: ${body.sku} — ${body.product_name}`,\n  `Stock: ${body.current_qty} (Min: ${body.min_threshold})`,\n  `Lead Time: ${body.lead_time_days} days (${safetyLabel})`,\n  `Recommended Order: ${recommendedQty} units`,\n  `Supplier: ${body.supplier_email || 'N/A'}`\n].join('\\n');\n\nreturn [{\n  json: {\n    status: 'DRAFT_PO_CREATED',\n    sku: body.sku,\n    product_name: body.product_name,\n    current_qty: body.current_qty,\n    min_threshold: body.min_threshold,\n    supplier_email: body.supplier_email,\n    lead_time_days: body.lead_time_days,\n    safety_stock_applied: safetyLabel,\n    recommended_order_qty: recommendedQty,\n    message\n  }\n}];"
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst currentQty = Number(body.current_qty ?? 0);\nconst minThreshold = Number(body.min_threshold ?? 10);\nconst isOutOfStock = currentQty <= 0;\nconst baseReorder = Math.max(minThreshold * 2 - currentQty, 10);\nconst hasLongLeadTime = (body.lead_time_days || 0) > 10;\nconst safetyMultiplier = hasLongLeadTime ? 1.2 : 1.0;\nconst recommendedQty = Math.ceil(baseReorder * safetyMultiplier);\nconst safetyLabel = hasLongLeadTime ? '+20% (lead_time > 10 days)' : 'standard';\nconst header = isOutOfStock ? '🚨 OUT OF STOCK (CRITICAL — Draft PO)' : '⚠️ LOW STOCK ALERT (Draft PO)';\n\nconst message = [\n  header,\n  `SKU: ${body.sku} — ${body.product_name}`,\n  `Stock: ${currentQty} (Min: ${minThreshold})`,\n  `Lead Time: ${body.lead_time_days} days (${safetyLabel})`,\n  `Recommended Order: ${recommendedQty} units`,\n  `Supplier: ${body.supplier_email || 'N/A'}`\n].join('\\n');\n\nreturn [{\n  json: {\n    status: isOutOfStock ? 'OUT_OF_STOCK_DRAFT_PO' : 'DRAFT_PO_CREATED',\n    severity: isOutOfStock ? 'CRITICAL' : 'WARNING',\n    sku: body.sku,\n    product_name: body.product_name,\n    current_qty: currentQty,\n    min_threshold: minThreshold,\n    supplier_email: body.supplier_email,\n    lead_time_days: body.lead_time_days,\n    safety_stock_applied: safetyLabel,\n    recommended_order_qty: recommendedQty,\n    message\n  }\n}];"
       },
       "id": "draft-po-calc",
       "name": "Calculate Draft PO (SOP-03)",
@@ -28,7 +28,9 @@
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "text": "={{ $json.message }}",
-        "additionalFields": {}
+        "additionalFields": {
+          "appendAttribution": false
+        }
       },
       "id": "telegram-alert",
       "name": "Send Telegram Alert",

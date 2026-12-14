@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import type { ProductOut } from "../lib/api";
 
 interface InventoryTableProps {
@@ -72,7 +72,12 @@ export function InventoryTable({
                     })}
                   </td>
                   <td className="px-4 py-2.5">
-                    {item.is_low_stock ? (
+                    {item.stock_qty === 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+                        <XCircle className="h-3 w-3" />
+                        Out of Stock
+                      </span>
+                    ) : item.is_low_stock ? (
                       <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
                         <AlertTriangle className="h-3 w-3" />
                         Low Stock
