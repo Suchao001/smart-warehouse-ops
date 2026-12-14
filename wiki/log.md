@@ -32,3 +32,7 @@
 ## 2026-12-14 — Ticket #05 Implemented (OTLP Observability & Portfolio README)
 - **Implementation:** เพิ่ม `backend/app/observability.py` (OTLP export สำหรับ Arize Phoenix), ติด `trace_span` ใน `RagPipeline` และ `OpsAgentRouter`, และปรับปรุง `README.md` หน้าแรกให้พร้อมโชว์พอร์ต
 - **Verification:** `pytest` ผ่าน 24/24 เคส
+
+## 2026-12-14 — Ticket #06 Implemented (2-Way Telegram Ops Copilot Bot)
+- **Implementation:** เพิ่ม `backend/scripts/telegram_bot.py` (Long Polling ผ่าน `getUpdates` → `POST /ask` → `sendMessage`) รองรับการคุยกับ Ops Copilot ผ่าน Telegram โดยไม่ต้องใช้ ngrok/HTTPS
+- **Verification:** `pytest` ผ่าน 31/31 เคส (`test_telegram_bot.py` + ชุดเดิมทั้งหมด)
