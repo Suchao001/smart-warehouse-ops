@@ -35,6 +35,12 @@ export interface AgentAskResponse {
   latency_ms: number;
 }
 
+export interface SopDocOut {
+  filename: string;
+  title: string;
+  content: string;
+}
+
 async function parseErrorDetail(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { detail?: string };
@@ -69,4 +75,10 @@ export async function askCopilot(question: string): Promise<AgentAskResponse> {
   });
   if (!res.ok) throw new Error(await parseErrorDetail(res));
   return (await res.json()) as AgentAskResponse;
+}
+
+export async function fetchSops(): Promise<SopDocOut[]> {
+  const res = await fetch(`${API_BASE_URL}/sops`, { cache: "no-store" });
+  if (!res.ok) throw new Error(await parseErrorDetail(res));
+  return (await res.json()) as SopDocOut[];
 }

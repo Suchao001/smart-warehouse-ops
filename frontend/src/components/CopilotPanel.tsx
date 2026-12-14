@@ -1,8 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Database, FileText, Send, Wrench } from "lucide-react";
+import { Bot, Database, ExternalLink, FileText, Send, Wrench } from "lucide-react";
 import { askCopilot, type AgentAskResponse } from "../lib/api";
+
+interface CopilotPanelProps {
+  onOpenSop: (filename: string) => void;
+}
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -16,7 +20,7 @@ const QUICK_PROMPTS = [
   "ของขาดเกิน 5% ต้องทำอย่างไร?",
 ];
 
-export function CopilotPanel() {
+export function CopilotPanel({ onOpenSop }: CopilotPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -111,12 +115,16 @@ export function CopilotPanel() {
                   </span>
                 )}
                 {msg.meta.citations.map((src) => (
-                  <span
+                  <button
                     key={src}
-                    className="rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-zinc-600"
+                    type="button"
+                    onClick={() => onOpenSop(src)}
+                    className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-zinc-800 transition-colors hover:border-zinc-900 hover:bg-zinc-900 hover:text-white"
+                    title={`Open ${src}`}
                   >
+                    <ExternalLink className="h-2.5 w-2.5" />
                     {src}
-                  </span>
+                  </button>
                 ))}
                 <span className="ml-auto tabular-nums">
                   {msg.meta.latency_ms} ms

@@ -65,3 +65,11 @@ class AgentAskResponse(BaseModel):
     tool_used: str | None
     citations: list[str]
     latency_ms: float
+
+
+class SopDocOut(BaseModel):
+    """SOP markdown document returned for in-app citation viewing."""
+
+    filename: str
+    title: str
+    content: str

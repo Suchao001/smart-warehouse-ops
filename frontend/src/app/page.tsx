@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, RefreshCw } from "lucide-react";
+import { BookOpen, Boxes, RefreshCw } from "lucide-react";
 import { CopilotPanel } from "../components/CopilotPanel";
 import { InventoryTable } from "../components/InventoryTable";
 import { OrderForm } from "../components/OrderForm";
+import { SopDrawer } from "../components/SopDrawer";
 import { fetchProducts, type ProductOut } from "../lib/api";
 
 export default function HomePage() {
@@ -12,6 +13,13 @@ export default function HomePage() {
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [sopDrawerOpen, setSopDrawerOpen] = useState(false);
+  const [sopFilename, setSopFilename] = useState<string | null>(null);
+
+  function handleOpenSop(filename: string | null) {
+    setSopFilename(filename);
+    setSopDrawerOpen(true);
+  }
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -56,15 +64,26 @@ export default function HomePage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void loadProducts()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleOpenSop(null)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              SOP Docs
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void loadProducts()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+          </div>
         </div>
       </header>
 
@@ -112,10 +131,16 @@ export default function HomePage() {
           </div>
 
           <div className="lg:col-span-5">
-            <CopilotPanel />
+            <CopilotPanel onOpenSop={(file) => handleOpenSop(file)} />
           </div>
         </div>
       </main>
+
+      <SopDrawer
+        open={sopDrawerOpen}
+        initialFilename={sopFilename}
+        onClose={() => setSopDrawerOpen(false)}
+      />
     </div>
   );
 }
