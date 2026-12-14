@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from app.agent.router import OpsAgentRouter
+from app.agent.router import OpsAgentRouter, query_inventory
 from app.db import get_connection, init_db, seed_db
 from app.rag.loader import load_sop_chunks
 from app.rag.pipeline import MockLLMClient, RagPipeline
@@ -84,3 +84,11 @@ def test_agent_routes_policy_question_to_rag(seeded_db: None) -> None:
     res = agent.ask("สินค้า Clearance รหัส CLR- คืนได้ไหม?")
     assert res.tool_used == "search_sop_rag"
     assert "order_fulfillment_and_returns.md" in res.citations
+
+
+def test_query_inventory_filters_low_stock_items(seeded_db: None) -> None:
+    low = query_inventory(only_low_stock=True)
+    skus = {item["sku"] for item in low["items"]}
+    assert skus == {"SKU-002", "CLR-901"}
+    all_items = query_inventory(only_low_stock=False)
+    assert all_items["count"] == 5
