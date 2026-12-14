@@ -1,5 +1,5 @@
 {
-  "name": "Smart Warehouse - Low Stock Alert & Draft PO",
+  "name": "Smart Warehouse - Low Stock Alert & Telegram Draft PO",
   "nodes": [
     {
       "parameters": {
@@ -12,28 +12,41 @@
       "name": "Low Stock Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [240, 300]
+      "position": [220, 300]
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst baseReorder = Math.max((body.min_threshold || 10) * 2 - (body.current_qty || 0), 10);\nconst hasLongLeadTime = (body.lead_time_days || 0) > 10;\nconst safetyMultiplier = hasLongLeadTime ? 1.2 : 1.0;\nconst recommendedQty = Math.ceil(baseReorder * safetyMultiplier);\n\nreturn [{\n  json: {\n    status: 'DRAFT_PO_CREATED',\n    sku: body.sku,\n    product_name: body.product_name,\n    current_qty: body.current_qty,\n    min_threshold: body.min_threshold,\n    supplier_email: body.supplier_email,\n    lead_time_days: body.lead_time_days,\n    safety_stock_applied: hasLongLeadTime ? '+20% (lead_time > 10 days)' : 'standard',\n    recommended_order_qty: recommendedQty,\n    message: `[LOW STOCK] ${body.sku} (${body.product_name}) เหลือ ${body.current_qty} ชิ้น -> แนะนำสั่งซื้อ ${recommendedQty} ชิ้น ส่งหา ${body.supplier_email}`\n  }\n}];"
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst baseReorder = Math.max((body.min_threshold || 10) * 2 - (body.current_qty || 0), 10);\nconst hasLongLeadTime = (body.lead_time_days || 0) > 10;\nconst safetyMultiplier = hasLongLeadTime ? 1.2 : 1.0;\nconst recommendedQty = Math.ceil(baseReorder * safetyMultiplier);\nconst safetyLabel = hasLongLeadTime ? '+20% (lead_time > 10 days)' : 'standard';\n\nconst message = [\n  '⚠️ LOW STOCK ALERT (Draft PO)',\n  `SKU: ${body.sku} — ${body.product_name}`,\n  `Stock: ${body.current_qty} (Min: ${body.min_threshold})`,\n  `Lead Time: ${body.lead_time_days} days (${safetyLabel})`,\n  `Recommended Order: ${recommendedQty} units`,\n  `Supplier: ${body.supplier_email || 'N/A'}`\n].join('\\n');\n\nreturn [{\n  json: {\n    status: 'DRAFT_PO_CREATED',\n    sku: body.sku,\n    product_name: body.product_name,\n    current_qty: body.current_qty,\n    min_threshold: body.min_threshold,\n    supplier_email: body.supplier_email,\n    lead_time_days: body.lead_time_days,\n    safety_stock_applied: safetyLabel,\n    recommended_order_qty: recommendedQty,\n    message\n  }\n}];"
       },
       "id": "draft-po-calc",
       "name": "Calculate Draft PO (SOP-03)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [500, 300]
+      "position": [480, 300]
     },
     {
       "parameters": {
-        "respondWith": "firstIncomingItem",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "telegram-alert",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [740, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Calculate Draft PO (SOP-03)').first().json }}",
         "options": {}
       },
       "id": "webhook-response",
       "name": "Respond Draft PO",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [760, 300]
+      "position": [1000, 300]
     }
   ],
   "connections": {
@@ -49,6 +62,17 @@
       ]
     },
     "Calculate Draft PO (SOP-03)": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram Alert": {
       "main": [
         [
           {
