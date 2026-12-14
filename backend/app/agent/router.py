@@ -10,6 +10,7 @@ import httpx
 from dotenv import load_dotenv
 
 from app.db import get_connection
+from app.observability import trace_span
 from app.rag.pipeline import RagPipeline
 
 load_dotenv()
@@ -223,41 +224,49 @@ class OpsAgentRouter:
 
     def ask(self, question: str) -> AgentResponse:
         """Route a user question through tool-calling and synthesize the final reply."""
-        start = time.perf_counter()
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ]
-        assistant_msg = self.llm_client.complete(messages, tools=TOOL_DEFINITIONS)
-        tool_calls = assistant_msg.get("tool_calls") or []
+        with trace_span("agent.ask") as root_span:
+            start = time.perf_counter()
+            messages: list[dict[str, Any]] = [
+                {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+                {"role": "user", "content": question},
+            ]
+            with trace_span("agent.route"):
+                assistant_msg = self.llm_client.complete(messages, tools=TOOL_DEFINITIONS)
+            tool_calls = assistant_msg.get("tool_calls") or []
 
-        if not tool_calls:
+            if not tool_calls:
+                latency_ms = round((time.perf_counter() - start) * 1000, 2)
+                root_span.set_attribute("agent.tool_used", "none")
+                return AgentResponse(
+                    answer=(assistant_msg.get("content") or "").strip(),
+                    tool_used=None,
+                    citations=[],
+                    latency_ms=latency_ms,
+                )
+
+            messages.append(assistant_msg)
+            first_call = tool_calls[0]
+            tool_name = first_call["function"]["name"]
+            tool_args = json.loads(first_call["function"].get("arguments") or "{}")
+            root_span.set_attribute("agent.tool_used", tool_name)
+
+            with trace_span("agent.tool", {"tool.name": tool_name}):
+                tool_output, citations = self._execute_tool(tool_name, tool_args)
+
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": first_call["id"],
+                    "content": tool_output,
+                }
+            )
+            with trace_span("agent.synthesize", {"tool.name": tool_name}):
+                final_msg = self.llm_client.complete(messages, tools=None)
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            root_span.set_attribute("agent.latency_ms", latency_ms)
             return AgentResponse(
-                answer=(assistant_msg.get("content") or "").strip(),
-                tool_used=None,
-                citations=[],
+                answer=(final_msg.get("content") or "").strip(),
+                tool_used=tool_name,
+                citations=citations,
                 latency_ms=latency_ms,
             )
-
-        messages.append(assistant_msg)
-        first_call = tool_calls[0]
-        tool_name = first_call["function"]["name"]
-        tool_args = json.loads(first_call["function"].get("arguments") or "{}")
-        tool_output, citations = self._execute_tool(tool_name, tool_args)
-
-        messages.append(
-            {
-                "role": "tool",
-                "tool_call_id": first_call["id"],
-                "content": tool_output,
-            }
-        )
-        final_msg = self.llm_client.complete(messages, tools=None)
-        latency_ms = round((time.perf_counter() - start) * 1000, 2)
-        return AgentResponse(
-            answer=(final_msg.get("content") or "").strip(),
-            tool_used=tool_name,
-            citations=citations,
-            latency_ms=latency_ms,
-        )

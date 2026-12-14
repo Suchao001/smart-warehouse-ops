@@ -28,3 +28,7 @@
 ## 2026-12-13 — Ticket #04 Implemented (Next.js + TypeScript Ops Workbench)
 - **Implementation:** เพิ่ม `CORSMiddleware` ใน `backend/app/main.py` และสร้าง Next.js App Router + TypeScript + Tailwind UI ใน `frontend/` (`InventoryTable`, `OrderForm`, `CopilotPanel`, `src/lib/api.ts`)
 - **Verification:** `pnpm build` ผ่าน 100% (Next.js 16.5.1 + TypeScript) และ `pytest` ผ่าน 23/23 เคส
+
+## 2026-12-14 — Ticket #05 Implemented (OTLP Observability & Portfolio README)
+- **Implementation:** เพิ่ม `backend/app/observability.py` (OTLP export สำหรับ Arize Phoenix), ติด `trace_span` ใน `RagPipeline` และ `OpsAgentRouter`, และปรับปรุง `README.md` หน้าแรกให้พร้อมโชว์พอร์ต
+- **Verification:** `pytest` ผ่าน 24/24 เคส

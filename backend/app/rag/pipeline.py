@@ -8,6 +8,7 @@ from typing import Protocol
 import httpx
 from dotenv import load_dotenv
 
+from app.observability import trace_span
 from app.rag.retriever import HybridRetriever, RetrievalResult
 
 load_dotenv()
@@ -107,29 +108,38 @@ class RagPipeline:
 
     def ask(self, question: str, mode: str = "v3", top_k: int = 3) -> RagResponse:
         """Retrieve relevant SOP chunks and generate a grounded answer."""
-        start = time.perf_counter()
-        results = self.retriever.retrieve(question, mode=mode, top_k=top_k)
-        user_prompt = build_augmented_prompt(question, results)
-        answer = self.llm_client.generate(SYSTEM_PROMPT, user_prompt)
-        latency_ms = round((time.perf_counter() - start) * 1000, 2)
+        with trace_span("rag.ask", {"rag.mode": mode, "rag.top_k": top_k}) as root_span:
+            start = time.perf_counter()
+            with trace_span("rag.retrieve", {"rag.mode": mode}):
+                results = self.retriever.retrieve(question, mode=mode, top_k=top_k)
 
-        if "ไม่พบข้อมูลในเอกสาร SOP" in answer:
-            citations: list[str] = []
-        else:
-            citations = list(
-                dict.fromkeys(
-                    res.chunk.source_file
-                    for res in results
-                    if res.chunk.source_file in answer
+            user_prompt = build_augmented_prompt(question, results)
+            with trace_span("rag.llm.generate"):
+                answer = self.llm_client.generate(SYSTEM_PROMPT, user_prompt)
+
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            root_span.set_attribute("rag.latency_ms", latency_ms)
+
+            if "ไม่พบข้อมูลในเอกสาร SOP" in answer:
+                citations: list[str] = []
+            else:
+                citations = list(
+                    dict.fromkeys(
+                        res.chunk.source_file
+                        for res in results
+                        if res.chunk.source_file in answer
+                    )
                 )
-            )
-            if not citations:
-                citations = list(dict.fromkeys(res.chunk.source_file for res in results[:1]))
+                if not citations:
+                    citations = list(
+                        dict.fromkeys(res.chunk.source_file for res in results[:1])
+                    )
 
-        return RagResponse(
-            answer=answer,
-            citations=citations,
-            mode=mode,
-            latency_ms=latency_ms,
-            retrieved_chunks=results,
-        )
+            root_span.set_attribute("rag.citations_count", len(citations))
+            return RagResponse(
+                answer=answer,
+                citations=citations,
+                mode=mode,
+                latency_ms=latency_ms,
+                retrieved_chunks=results,
+            )
