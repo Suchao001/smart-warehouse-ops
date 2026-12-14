@@ -10,15 +10,17 @@ import httpx
 from dotenv import load_dotenv
 
 from app.db import get_connection
+from app.observability import trace_span
 from app.rag.pipeline import RagPipeline
 
 load_dotenv()
 
 AGENT_SYSTEM_PROMPT = """คุณคือ Smart Warehouse & Order Ops Copilot
-คุณมีเครื่องมือ 3 ตัว:
+คุณมีเครื่องมือ 4 ตัว:
 1. search_sop_rag: ใช้เมื่อถามเรื่องกฎ นโยบาย ขั้นตอนการทำงาน (SOP) การรับของ เวลาตัดรอบ การคืน/เคลมสินค้า
-2. get_product_stock: ใช้เมื่อถามยอดสต็อกคงเหลือ ราคา หรือข้อมูลสินค้าจริงในคลัง (เช่น SKU-001, SKU-002)
-3. get_order_status: ใช้เมื่อถามสถานะหรือรายละเอียดของออเดอร์ตาม order_id
+2. list_inventory: ใช้เมื่อถามภาพรวมสินค้าในคลังทั้งหมด หรือถามว่า "มีสินค้าตัวไหนสต็อกต่ำ / ใกล้หมด (low stock) บ้าง"
+3. get_product_stock: ใช้เมื่อถามเจาะจงสินค้า 1 ตัวด้วยรหัส SKU หรือชื่อสินค้า (เช่น SKU-001, SKU-002)
+4. get_order_status: ใช้เมื่อถามสถานะหรือรายละเอียดของออเดอร์ตาม order_id
 
 กติกา:
 - เลือกเรียก Tool ที่ตรงกับคำถามก่อนตอบเสมอ ห้ามเดาตัวเลขสต็อกหรือกฎ SOP เอง
@@ -42,8 +44,25 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "list_inventory",
+            "description": "List all products in the warehouse or filter only low-stock products where stock_qty < min_threshold.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "only_low_stock": {
+                        "type": "boolean",
+                        "description": "Set true when user asks which items are low stock / running low; false to list all inventory.",
+                    }
+                },
+                "required": ["only_low_stock"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "get_product_stock",
-            "description": "Look up live product stock quantity, min_threshold, and supplier info from SQLite by SKU or product name.",
+            "description": "Look up a specific product's live stock quantity, min_threshold, and supplier info from SQLite by SKU or product name.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -134,6 +153,42 @@ class AgentResponse:
     latency_ms: float
 
 
+def query_inventory(only_low_stock: bool = False) -> dict[str, Any]:
+    """List all products or only products where stock_qty < min_threshold."""
+    conn = get_connection()
+    try:
+        where_clause = "WHERE p.stock_qty < p.min_threshold" if only_low_stock else ""
+        rows = conn.execute(
+            f"""
+            SELECT p.id, p.sku, p.name, p.stock_qty, p.min_threshold, p.unit_price,
+                   s.name AS supplier_name, s.lead_time_days
+            FROM products p
+            JOIN suppliers s ON s.id = p.supplier_id
+            {where_clause}
+            ORDER BY p.id
+            """
+        ).fetchall()
+        return {
+            "only_low_stock": only_low_stock,
+            "count": len(rows),
+            "items": [
+                {
+                    "sku": r["sku"],
+                    "name": r["name"],
+                    "stock_qty": r["stock_qty"],
+                    "min_threshold": r["min_threshold"],
+                    "is_low_stock": r["stock_qty"] < r["min_threshold"],
+                    "unit_price": r["unit_price"],
+                    "supplier_name": r["supplier_name"],
+                    "lead_time_days": r["lead_time_days"],
+                }
+                for r in rows
+            ],
+        }
+    finally:
+        conn.close()
+
+
 def query_product_stock(query: str) -> dict[str, Any]:
     """Fetch matching products from SQLite by SKU or name."""
     conn = get_connection()
@@ -215,6 +270,9 @@ class OpsAgentRouter:
             rag_res = self.rag_pipeline.ask(args.get("question", ""), mode="v3")
             payload = {"answer": rag_res.answer, "citations": rag_res.citations}
             return json.dumps(payload, ensure_ascii=False), rag_res.citations
+        if name == "list_inventory":
+            only_low = bool(args.get("only_low_stock", False))
+            return json.dumps(query_inventory(only_low_stock=only_low), ensure_ascii=False), []
         if name == "get_product_stock":
             return json.dumps(query_product_stock(args.get("query", "")), ensure_ascii=False), []
         if name == "get_order_status":
@@ -223,41 +281,49 @@ class OpsAgentRouter:
 
     def ask(self, question: str) -> AgentResponse:
         """Route a user question through tool-calling and synthesize the final reply."""
-        start = time.perf_counter()
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
-            {"role": "user", "content": question},
-        ]
-        assistant_msg = self.llm_client.complete(messages, tools=TOOL_DEFINITIONS)
-        tool_calls = assistant_msg.get("tool_calls") or []
+        with trace_span("agent.ask") as root_span:
+            start = time.perf_counter()
+            messages: list[dict[str, Any]] = [
+                {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+                {"role": "user", "content": question},
+            ]
+            with trace_span("agent.route"):
+                assistant_msg = self.llm_client.complete(messages, tools=TOOL_DEFINITIONS)
+            tool_calls = assistant_msg.get("tool_calls") or []
 
-        if not tool_calls:
+            if not tool_calls:
+                latency_ms = round((time.perf_counter() - start) * 1000, 2)
+                root_span.set_attribute("agent.tool_used", "none")
+                return AgentResponse(
+                    answer=(assistant_msg.get("content") or "").strip(),
+                    tool_used=None,
+                    citations=[],
+                    latency_ms=latency_ms,
+                )
+
+            messages.append(assistant_msg)
+            first_call = tool_calls[0]
+            tool_name = first_call["function"]["name"]
+            tool_args = json.loads(first_call["function"].get("arguments") or "{}")
+            root_span.set_attribute("agent.tool_used", tool_name)
+
+            with trace_span("agent.tool", {"tool.name": tool_name}):
+                tool_output, citations = self._execute_tool(tool_name, tool_args)
+
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": first_call["id"],
+                    "content": tool_output,
+                }
+            )
+            with trace_span("agent.synthesize", {"tool.name": tool_name}):
+                final_msg = self.llm_client.complete(messages, tools=None)
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            root_span.set_attribute("agent.latency_ms", latency_ms)
             return AgentResponse(
-                answer=(assistant_msg.get("content") or "").strip(),
-                tool_used=None,
-                citations=[],
+                answer=(final_msg.get("content") or "").strip(),
+                tool_used=tool_name,
+                citations=citations,
                 latency_ms=latency_ms,
             )
-
-        messages.append(assistant_msg)
-        first_call = tool_calls[0]
-        tool_name = first_call["function"]["name"]
-        tool_args = json.loads(first_call["function"].get("arguments") or "{}")
-        tool_output, citations = self._execute_tool(tool_name, tool_args)
-
-        messages.append(
-            {
-                "role": "tool",
-                "tool_call_id": first_call["id"],
-                "content": tool_output,
-            }
-        )
-        final_msg = self.llm_client.complete(messages, tools=None)
-        latency_ms = round((time.perf_counter() - start) * 1000, 2)
-        return AgentResponse(
-            answer=(final_msg.get("content") or "").strip(),
-            tool_used=tool_name,
-            citations=citations,
-            latency_ms=latency_ms,
-        )

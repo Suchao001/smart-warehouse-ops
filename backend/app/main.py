@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.router import OpsAgentRouter
 from app.db import get_connection, init_db, seed_db
-from app.rag.loader import load_sop_chunks
+from app.rag.loader import DEFAULT_SOP_DIR, load_sop_chunks
 from app.rag.pipeline import RagPipeline
 from app.rag.retriever import HybridRetriever
 from app.schemas import (
@@ -18,6 +18,7 @@ from app.schemas import (
     ProductOut,
     RagAskRequest,
     RagAskResponse,
+    SopDocOut,
 )
 from app.webhook import LowStockAlertPayload, send_low_stock_webhook
 
@@ -226,4 +227,49 @@ def ask_copilot(payload: AgentAskRequest) -> AgentAskResponse:
         tool_used=result.tool_used,
         citations=result.citations,
         latency_ms=result.latency_ms,
+    )
+
+
+def _extract_sop_title(content: str, fallback: str) -> str:
+    for line in content.splitlines():
+        if line.startswith("# "):
+            return line.removeprefix("# ").strip()
+    return fallback
+
+
+@app.get("/sops", response_model=list[SopDocOut])
+def list_sops() -> list[SopDocOut]:
+    """List all SOP markdown documents available for reference."""
+    docs: list[SopDocOut] = []
+    for path in sorted(DEFAULT_SOP_DIR.glob("*.md")):
+        content = path.read_text(encoding="utf-8")
+        docs.append(
+            SopDocOut(
+                filename=path.name,
+                title=_extract_sop_title(content, path.name),
+                content=content,
+            )
+        )
+    return docs
+
+
+@app.get("/sops/{filename}", response_model=SopDocOut)
+def get_sop(filename: str) -> SopDocOut:
+    """Fetch a single SOP markdown document by filename (path-traversal safe)."""
+    if "/" in filename or "\\" in filename or ".." in filename or not filename.endswith(".md"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="SOP document not found",
+        )
+    target = (DEFAULT_SOP_DIR / filename).resolve()
+    if target.parent != DEFAULT_SOP_DIR.resolve() or not target.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="SOP document not found",
+        )
+    content = target.read_text(encoding="utf-8")
+    return SopDocOut(
+        filename=target.name,
+        title=_extract_sop_title(content, target.name),
+        content=content,
     )
