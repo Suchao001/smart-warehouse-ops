@@ -36,3 +36,7 @@
 ## 2026-12-14 — Ticket #06 Implemented (2-Way Telegram Ops Copilot Bot)
 - **Implementation:** เพิ่ม `backend/scripts/telegram_bot.py` (Long Polling ผ่าน `getUpdates` → `POST /ask` → `sendMessage`) รองรับการคุยกับ Ops Copilot ผ่าน Telegram โดยไม่ต้องใช้ ngrok/HTTPS
 - **Verification:** `pytest` ผ่าน 31/31 เคส (`test_telegram_bot.py` + ชุดเดิมทั้งหมด)
+
+## 2026-12-14 — Ticket #07 Implemented (Warehouse Product CRUD & Restock)
+- **Implementation:** เพิ่ม `GET /suppliers`, `POST /products`, `PATCH /products/{id}`, `POST /products/{id}/restock`, `DELETE /products/{id}` ใน FastAPI และเพิ่ม `ProductModal.tsx` + ปุ่ม Add / `+10` Restock / Edit / Delete ใน Next.js UI
+- **Verification:** `pytest` ผ่าน 34/34 เคส และ `pnpm build` ผ่าน 100%

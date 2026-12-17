@@ -1,18 +1,33 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import type { ProductOut } from "../lib/api";
 
 interface InventoryTableProps {
   products: ProductOut[];
   selectedProductId: number | null;
   onSelectProduct: (productId: number) => void;
+  onAddProduct: () => void;
+  onEditProduct: (product: ProductOut) => void;
+  onRestockProduct: (productId: number, qty: number) => void;
+  onDeleteProduct: (product: ProductOut) => void;
 }
 
 export function InventoryTable({
   products,
   selectedProductId,
   onSelectProduct,
+  onAddProduct,
+  onEditProduct,
+  onRestockProduct,
+  onDeleteProduct,
 }: InventoryTableProps) {
   return (
     <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white">
@@ -22,12 +37,22 @@ export function InventoryTable({
             Inventory Stock Levels
           </h2>
           <p className="text-xs text-zinc-500">
-            Click a row to pre-fill the order form
+            Click a row to select for ordering, or manage SKUs directly
           </p>
         </div>
-        <span className="text-xs font-medium text-zinc-500 tabular-nums">
-          {products.length} SKUs
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-medium text-zinc-500 tabular-nums">
+            {products.length} SKUs
+          </span>
+          <button
+            type="button"
+            onClick={onAddProduct}
+            className="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Product
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto">
@@ -38,8 +63,9 @@ export function InventoryTable({
               <th className="px-4 py-2.5">Product</th>
               <th className="px-4 py-2.5 text-right">Stock</th>
               <th className="px-4 py-2.5 text-right">Min</th>
-              <th className="px-4 py-2.5 text-right">Price (THB)</th>
+              <th className="px-4 py-2.5 text-right">Price</th>
               <th className="px-4 py-2.5">Status</th>
+              <th className="px-4 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
@@ -67,7 +93,7 @@ export function InventoryTable({
                   </td>
                   <td className="px-4 py-2.5 text-right text-zinc-700 tabular-nums">
                     {item.unit_price.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
+                      minimumFractionDigits: 0,
                       maximumFractionDigits: 2,
                     })}
                   </td>
@@ -88,6 +114,39 @@ export function InventoryTable({
                         Normal
                       </span>
                     )}
+                  </td>
+                  <td
+                    className="px-4 py-2.5 text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onRestockProduct(item.id, 10)}
+                        className="rounded border border-zinc-200 bg-white px-2 py-1 font-mono text-[11px] font-medium text-zinc-700 transition-colors hover:border-zinc-900 hover:bg-zinc-900 hover:text-white"
+                        title="Quick restock +10"
+                      >
+                        +10
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEditProduct(item)}
+                        className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900"
+                        title="Edit product"
+                        aria-label={`Edit ${item.sku}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteProduct(item)}
+                        className="rounded p-1 text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-700"
+                        title="Delete product"
+                        aria-label={`Delete ${item.sku}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );

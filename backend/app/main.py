@@ -1,8 +1,9 @@
 """FastAPI application for core warehouse inventory and order operations."""
 
+import sqlite3
 from contextlib import asynccontextmanager
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.router import OpsAgentRouter
@@ -15,10 +16,14 @@ from app.schemas import (
     AgentAskResponse,
     OrderCreate,
     OrderOut,
+    ProductCreate,
     ProductOut,
+    ProductUpdate,
     RagAskRequest,
     RagAskResponse,
+    RestockRequest,
     SopDocOut,
+    SupplierOut,
 )
 from app.webhook import LowStockAlertPayload, send_low_stock_webhook
 
@@ -65,6 +70,40 @@ app.add_middleware(
 )
 
 
+def _row_to_product(row: sqlite3.Row) -> ProductOut:
+    return ProductOut(
+        id=row["id"],
+        sku=row["sku"],
+        name=row["name"],
+        stock_qty=row["stock_qty"],
+        min_threshold=row["min_threshold"],
+        unit_price=row["unit_price"],
+        supplier_id=row["supplier_id"],
+        is_low_stock=row["stock_qty"] < row["min_threshold"],
+    )
+
+
+@app.get("/suppliers", response_model=list[SupplierOut])
+def list_suppliers() -> list[SupplierOut]:
+    """Return all suppliers for product creation and procurement reference."""
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, name, contact_email, lead_time_days FROM suppliers ORDER BY id"
+        ).fetchall()
+        return [
+            SupplierOut(
+                id=r["id"],
+                name=r["name"],
+                contact_email=r["contact_email"],
+                lead_time_days=r["lead_time_days"],
+            )
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
 @app.get("/products", response_model=list[ProductOut])
 def list_products() -> list[ProductOut]:
     """Return all products with current stock and low-stock status."""
@@ -77,19 +116,167 @@ def list_products() -> list[ProductOut]:
             ORDER BY id
             """
         ).fetchall()
-        return [
-            ProductOut(
-                id=row["id"],
-                sku=row["sku"],
-                name=row["name"],
-                stock_qty=row["stock_qty"],
-                min_threshold=row["min_threshold"],
-                unit_price=row["unit_price"],
-                supplier_id=row["supplier_id"],
-                is_low_stock=row["stock_qty"] < row["min_threshold"],
+        return [_row_to_product(row) for row in rows]
+    finally:
+        conn.close()
+
+
+@app.post("/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
+def create_product(payload: ProductCreate) -> ProductOut:
+    """Create a new SKU in the warehouse inventory."""
+    conn = get_connection()
+    try:
+        supplier = conn.execute(
+            "SELECT id FROM suppliers WHERE id = ?",
+            (payload.supplier_id,),
+        ).fetchone()
+        if supplier is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Supplier not found",
             )
-            for row in rows
-        ]
+        try:
+            cursor = conn.execute(
+                """
+                INSERT INTO products (sku, name, stock_qty, min_threshold, unit_price, supplier_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    payload.sku.strip().upper(),
+                    payload.name.strip(),
+                    payload.stock_qty,
+                    payload.min_threshold,
+                    payload.unit_price,
+                    payload.supplier_id,
+                ),
+            )
+            conn.commit()
+        except sqlite3.IntegrityError as exc:
+            conn.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="SKU already exists",
+            ) from exc
+
+        row = conn.execute(
+            """
+            SELECT id, sku, name, stock_qty, min_threshold, unit_price, supplier_id
+            FROM products
+            WHERE id = ?
+            """,
+            (cursor.lastrowid,),
+        ).fetchone()
+        return _row_to_product(row)
+    finally:
+        conn.close()
+
+
+@app.patch("/products/{product_id}", response_model=ProductOut)
+def update_product(product_id: int, payload: ProductUpdate) -> ProductOut:
+    """Update product fields such as name, stock_qty, min_threshold, or unit_price."""
+    conn = get_connection()
+    try:
+        existing = conn.execute(
+            """
+            SELECT id, sku, name, stock_qty, min_threshold, unit_price, supplier_id
+            FROM products
+            WHERE id = ?
+            """,
+            (product_id,),
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Product not found",
+            )
+
+        new_name = payload.name.strip() if payload.name is not None else existing["name"]
+        new_stock = payload.stock_qty if payload.stock_qty is not None else existing["stock_qty"]
+        new_min = (
+            payload.min_threshold
+            if payload.min_threshold is not None
+            else existing["min_threshold"]
+        )
+        new_price = (
+            payload.unit_price if payload.unit_price is not None else existing["unit_price"]
+        )
+
+        conn.execute(
+            """
+            UPDATE products
+            SET name = ?, stock_qty = ?, min_threshold = ?, unit_price = ?
+            WHERE id = ?
+            """,
+            (new_name, new_stock, new_min, new_price, product_id),
+        )
+        conn.commit()
+
+        updated = conn.execute(
+            """
+            SELECT id, sku, name, stock_qty, min_threshold, unit_price, supplier_id
+            FROM products
+            WHERE id = ?
+            """,
+            (product_id,),
+        ).fetchone()
+        return _row_to_product(updated)
+    finally:
+        conn.close()
+
+
+@app.post("/products/{product_id}/restock", response_model=ProductOut)
+def restock_product(product_id: int, payload: RestockRequest) -> ProductOut:
+    """Atomically increment product stock when receiving incoming inventory."""
+    conn = get_connection()
+    try:
+        cursor = conn.execute(
+            "UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?",
+            (payload.qty, product_id),
+        )
+        if cursor.rowcount == 0:
+            conn.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Product not found",
+            )
+        conn.commit()
+        updated = conn.execute(
+            """
+            SELECT id, sku, name, stock_qty, min_threshold, unit_price, supplier_id
+            FROM products
+            WHERE id = ?
+            """,
+            (product_id,),
+        ).fetchone()
+        return _row_to_product(updated)
+    finally:
+        conn.close()
+
+
+@app.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product(product_id: int) -> Response:
+    """Delete a product if it has no associated orders."""
+    conn = get_connection()
+    try:
+        existing = conn.execute(
+            "SELECT id FROM products WHERE id = ?",
+            (product_id,),
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Product not found",
+            )
+        try:
+            conn.execute("DELETE FROM products WHERE id = ?", (product_id,))
+            conn.commit()
+        except sqlite3.IntegrityError as exc:
+            conn.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot delete product with existing orders",
+            ) from exc
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     finally:
         conn.close()
 

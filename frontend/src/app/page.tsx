@@ -5,29 +5,47 @@ import { BookOpen, Boxes, RefreshCw } from "lucide-react";
 import { CopilotPanel } from "../components/CopilotPanel";
 import { InventoryTable } from "../components/InventoryTable";
 import { OrderForm } from "../components/OrderForm";
+import { ProductModal } from "../components/ProductModal";
 import { SopDrawer } from "../components/SopDrawer";
-import { fetchProducts, type ProductOut } from "../lib/api";
+import {
+  deleteProduct,
+  fetchProducts,
+  fetchSuppliers,
+  restockProduct,
+  type ProductOut,
+  type SupplierOut,
+} from "../lib/api";
 
 export default function HomePage() {
   const [products, setProducts] = useState<ProductOut[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierOut[]>([]);
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [sopDrawerOpen, setSopDrawerOpen] = useState(false);
   const [sopFilename, setSopFilename] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<ProductOut | null>(null);
 
   function handleOpenSop(filename: string | null) {
     setSopFilename(filename);
     setSopDrawerOpen(true);
   }
 
-  const loadProducts = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setApiError(null);
     try {
-      const data = await fetchProducts();
-      setProducts(data);
-      setSelectedProductId((prev) => prev ?? data[0]?.id ?? null);
+      const [prodData, supData] = await Promise.all([
+        fetchProducts(),
+        fetchSuppliers(),
+      ]);
+      setProducts(prodData);
+      setSuppliers(supData);
+      setSelectedProductId((prev) =>
+        prev && prodData.some((p) => p.id === prev) ? prev : prodData[0]?.id ?? null
+      );
     } catch (err) {
       setApiError(
         err instanceof Error
@@ -40,8 +58,39 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    void loadData();
+    const params = new URLSearchParams(window.location.search);
+    const sopParam = params.get("sop");
+    if (sopParam) {
+      setSopFilename(sopParam);
+      setSopDrawerOpen(true);
+    }
+  }, [loadData]);
+
+  async function handleRestock(productId: number, qty: number) {
+    setActionNotice(null);
+    setApiError(null);
+    try {
+      const updated = await restockProduct(productId, qty);
+      setActionNotice(`Restocked ${updated.sku} (+${qty}) -> ${updated.stock_qty} units`);
+      await loadData();
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to restock product");
+    }
+  }
+
+  async function handleDelete(product: ProductOut) {
+    if (!window.confirm(`Delete ${product.sku} (${product.name})?`)) return;
+    setActionNotice(null);
+    setApiError(null);
+    try {
+      await deleteProduct(product.id);
+      setActionNotice(`Deleted ${product.sku}`);
+      await loadData();
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to delete product");
+    }
+  }
 
   const lowStockCount = products.filter((p) => p.is_low_stock).length;
   const totalUnits = products.reduce((sum, p) => sum + p.stock_qty, 0);
@@ -59,7 +108,7 @@ export default function HomePage() {
                 Smart Warehouse &amp; Order Ops
               </h1>
               <p className="text-xs text-zinc-500">
-                Inventory, Atomic Orders &amp; AI Copilot Workbench
+                Inventory CRUD, Atomic Orders &amp; AI Copilot Workbench
               </p>
             </div>
           </div>
@@ -76,7 +125,7 @@ export default function HomePage() {
 
             <button
               type="button"
-              onClick={() => void loadProducts()}
+              onClick={() => void loadData()}
               disabled={loading}
               className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50"
             >
@@ -90,7 +139,12 @@ export default function HomePage() {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {apiError && (
           <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
-            Backend connection error: {apiError} (Start FastAPI on port 8000)
+            {apiError}
+          </div>
+        )}
+        {actionNotice && (
+          <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
+            {actionNotice}
           </div>
         )}
 
@@ -102,7 +156,7 @@ export default function HomePage() {
             </p>
           </div>
           <div className="rounded-lg border border-zinc-200 bg-white p-4">
-            <p className="text-xs font-medium text-zinc-500">Low Stock Alerts</p>
+            <p className="text-xs font-medium text-zinc-500">Low / Out of Stock</p>
             <p className="mt-1 text-2xl font-semibold text-amber-700 tabular-nums">
               {lowStockCount}
             </p>
@@ -121,12 +175,22 @@ export default function HomePage() {
               products={products}
               selectedProductId={selectedProductId}
               onSelectProduct={setSelectedProductId}
+              onAddProduct={() => {
+                setEditingProduct(null);
+                setModalOpen(true);
+              }}
+              onEditProduct={(product) => {
+                setEditingProduct(product);
+                setModalOpen(true);
+              }}
+              onRestockProduct={(id, qty) => void handleRestock(id, qty)}
+              onDeleteProduct={(product) => void handleDelete(product)}
             />
             <OrderForm
               products={products}
               selectedProductId={selectedProductId}
               onSelectProduct={setSelectedProductId}
-              onOrderCreated={loadProducts}
+              onOrderCreated={loadData}
             />
           </div>
 
@@ -140,6 +204,14 @@ export default function HomePage() {
         open={sopDrawerOpen}
         initialFilename={sopFilename}
         onClose={() => setSopDrawerOpen(false)}
+      />
+
+      <ProductModal
+        open={modalOpen}
+        editingProduct={editingProduct}
+        suppliers={suppliers}
+        onClose={() => setModalOpen(false)}
+        onSaved={loadData}
       />
     </div>
   );
